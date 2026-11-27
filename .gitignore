@@ -33,3 +33,7 @@ dist/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Local image processing files
+assets/input/*
+assets/output/*
