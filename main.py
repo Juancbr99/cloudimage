@@ -1,17 +1,16 @@
-
 import json
 from pathlib import Path
 
-from backend.services.image_service import extract_metadata
-from backend.utils.validators import (
-    validate_image,
-    ImageValidationError
-)
+from backend.services.image_service import process_image
+from backend.utils.validators import ImageValidationError
 
 
 def main():
 
     input_directory = Path("assets/input")
+    output_directory = Path("assets/output")
+
+    input_directory.mkdir(parents=True, exist_ok=True)
 
     print("CloudImage - Product Image Processor")
 
@@ -24,18 +23,23 @@ def main():
 
         try:
 
-            validate_image(str(image_path))
+            result = process_image(
+                str(image_path),
+                str(output_directory)
+            )
 
-            metadata = extract_metadata(str(image_path))
+            print(json.dumps(result, indent=4))
 
-            print(json.dumps(metadata, indent=4))
-
-        except (ImageValidationError, OSError) as error:
+        except ImageValidationError as error:
 
             print(f"File rejected: {image_path.name}")
+            print(f"Reason: {error}")
+
+        except OSError as error:
+
+            print(f"Processing failed: {image_path.name}")
             print(f"Reason: {error}")
 
 
 if __name__ == "__main__":
     main()
-

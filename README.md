@@ -13,16 +13,55 @@ Under development.
 
 CloudImage aims to automate image storage, processing, metadata extraction, and notifications using cloud-native services.
 
+
+## Implemented Features
+
+- Automatic image format detection.
+- Image metadata extraction.
+- Batch image processing.
+- Image validation and error handling.
+- Aspect-ratio-preserving resizing.
+- Format-specific image compression.
+- Thumbnail generation.
+- EXIF orientation correction.
+- Image optimization statistics.
+- Structured JSON processing results.
+- Automated testing with Pytest.
+
 ## Planned Features
 
-- Image upload and storage.
-- Automatic metadata extraction.
-- Image compression and resizing.
-- Thumbnail generation.
-- Asynchronous processing.
-- REST API.
-- Processing notifications.
-- Monitoring and logging.
+- Amazon S3 storage integration.
+- AWS Lambda processing.
+- DynamoDB metadata persistence.
+- Asynchronous processing with Amazon SQS.
+- Notifications with Amazon SNS.
+- REST API integration.
+- Cloud monitoring and logging.
+
+## Local Development
+
+Install development dependencies:
+
+```bash
+python -m pip install -r requirements-dev.txt
+```
+
+Place product images inside `assets/input/`.
+
+Run the image processor:
+
+```bash
+python main.py
+```
+
+Processed images are generated in `assets/output/`.
+
+Run automated tests:
+
+```bash
+python -m pytest -v
+```
+
 
 ## Technology Stack
 
