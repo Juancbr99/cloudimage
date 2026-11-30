@@ -143,6 +143,104 @@ Resources:
           Value: ImageProcessingNotifications
 
 
+  ImageProcessorLogGroup:
+    Type: AWS::Logs::LogGroup
+
+    Properties:
+
+      LogGroupName: !Sub '/cloudimage/${AWS::StackName}/processor'
+
+      RetentionInDays: 14
+
+      Tags:
+        - Key: Project
+          Value: CloudImage
+
+
+  ImageProcessorRole:
+    Type: AWS::IAM::Role
+
+    Properties:
+
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+
+      Policies:
+
+        - PolicyName: CloudImageProcessorPolicy
+
+          PolicyDocument:
+            Version: '2012-10-17'
+
+            Statement:
+
+              - Sid: ReadOriginalImages
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub '${OriginalImagesBucket.Arn}/*'
+
+              - Sid: WriteProcessedImages
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                Resource: !Sub '${ProcessedImagesBucket.Arn}/*'
+
+              - Sid: ConsumeProcessingQueue
+                Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                Resource: !GetAtt ImageProcessingQueue.Arn
+
+              - Sid: ManageImageMetadata
+                Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt ImageMetadataTable.Arn
+
+              - Sid: PublishProcessingEvents
+                Effect: Allow
+                Action:
+                  - sns:Publish
+                Resource: !Ref ImageProcessingTopic
+
+              - Sid: UseSNSKey
+                Effect: Allow
+                Action:
+                  - kms:GenerateDataKey
+                  - kms:Decrypt
+                Resource: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*'
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub 'sns.${AWS::Region}.amazonaws.com'
+                  ForAnyValue:StringEquals:
+                    kms:ResourceAliases: alias/aws/sns
+
+              - Sid: WriteProcessingLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ImageProcessorLogGroup}:log-stream:*'
+
+      Tags:
+        - Key: Project
+          Value: CloudImage
+
+        - Key: Purpose
+          Value: ImageProcessing
+
+
 Outputs:
 
   OriginalBucketName:
@@ -179,3 +277,12 @@ Outputs:
   NotificationTopicArn:
     Description: ARN of the image processing notification topic
     Value: !Ref ImageProcessingTopic
+
+
+  ProcessorRoleArn:
+    Description: ARN of the Lambda execution role
+    Value: !GetAtt ImageProcessorRole.Arn
+
+  ProcessorLogGroupName:
+    Description: Name of the image processor log group
+    Value: !Ref ImageProcessorLogGroup
