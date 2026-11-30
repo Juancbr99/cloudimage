@@ -1,0 +1,181 @@
+
+AWSTemplateFormatVersion: '2010-09-09'
+
+Description: CloudImage Serverless Image Processing Infrastructure
+
+Resources:
+
+  OriginalImagesBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+
+    Properties:
+
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+      Tags:
+        - Key: Project
+          Value: CloudImage
+
+        - Key: Purpose
+          Value: OriginalImages
+
+  ProcessedImagesBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+
+    Properties:
+
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+      Tags:
+        - Key: Project
+          Value: CloudImage
+
+        - Key: Purpose
+          Value: ProcessedImages
+
+
+    
+  ImageProcessingDLQ:
+    Type: AWS::SQS::Queue
+
+    Properties:
+
+      MessageRetentionPeriod: 1209600
+
+      SqsManagedSseEnabled: true
+
+      Tags:
+        - Key: Project
+          Value: CloudImage
+
+        - Key: Purpose
+          Value: FailedImageProcessing
+
+
+  ImageProcessingQueue:
+    Type: AWS::SQS::Queue
+
+    Properties:
+
+      VisibilityTimeout: 360
+
+      MessageRetentionPeriod: 345600
+
+      ReceiveMessageWaitTimeSeconds: 20
+
+      SqsManagedSseEnabled: true
+
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt ImageProcessingDLQ.Arn
+        maxReceiveCount: 5
+
+      Tags:
+        - Key: Project
+          Value: CloudImage
+
+        - Key: Purpose
+          Value: ImageProcessing
+
+
+  ImageMetadataTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+
+    Properties:
+
+      BillingMode: PAY_PER_REQUEST
+
+      AttributeDefinitions:
+        - AttributeName: image_id
+          AttributeType: S
+
+      KeySchema:
+        - AttributeName: image_id
+          KeyType: HASH
+
+      Tags:
+        - Key: Project
+          Value: CloudImage
+
+        - Key: Purpose
+          Value: ImageMetadata
+
+
+  ImageProcessingTopic:
+    Type: AWS::SNS::Topic
+
+    Properties:
+
+      DisplayName: CloudImage Notifications
+
+      FifoTopic: false
+
+      KmsMasterKeyId: alias/aws/sns
+
+      Tags:
+        - Key: Project
+          Value: CloudImage
+
+        - Key: Purpose
+          Value: ImageProcessingNotifications
+
+
+Outputs:
+
+  OriginalBucketName:
+    Description: Bucket for original images
+    Value: !Ref OriginalImagesBucket
+
+  ProcessedBucketName:
+    Description: Bucket for processed images
+    Value: !Ref ProcessedImagesBucket
+
+
+  ProcessingQueueUrl:
+    Description: URL of the image processing queue
+    Value: !Ref ImageProcessingQueue
+
+  ProcessingQueueArn:
+    Description: ARN of the image processing queue
+    Value: !GetAtt ImageProcessingQueue.Arn
+
+  DeadLetterQueueUrl:
+    Description: URL of the dead letter queue
+    Value: !Ref ImageProcessingDLQ
+
+
+  MetadataTableName:
+    Description: Name of the image metadata table
+    Value: !Ref ImageMetadataTable
+
+  MetadataTableArn:
+    Description: ARN of the image metadata table
+    Value: !GetAtt ImageMetadataTable.Arn
+
+
+  NotificationTopicArn:
+    Description: ARN of the image processing notification topic
+    Value: !Ref ImageProcessingTopic
