@@ -1,7 +1,18 @@
 
 import json
+import os
+import logging
+import boto3
 
 from urllib.parse import unquote_plus
+
+from backend.services.processing_service import (
+    process_event_object
+)
+
+
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
 
 
 def extract_s3_objects(message_body: str) -> list[dict]:
@@ -35,20 +46,94 @@ def extract_s3_objects(message_body: str) -> list[dict]:
     return objects
 
 
+
 def lambda_handler(event, context):
 
-    objects = []
+    original_bucket = os.environ["ORIGINAL_BUCKET"]
+
+    processed_bucket = os.environ["PROCESSED_BUCKET"]
+
+    table_name = os.environ["METADATA_TABLE"]
+
+    topic_arn = os.environ["NOTIFICATION_TOPIC_ARN"]
+
+    s3_client = boto3.client("s3")
+
+    sns_client = boto3.client("sns")
+
+    dynamodb = boto3.resource("dynamodb")
+
+    table = dynamodb.Table(table_name)
+
+    return handle_sqs_event(
+        event,
+        s3_client=s3_client,
+        table=table,
+        sns_client=sns_client,
+        original_bucket=original_bucket,
+        processed_bucket=processed_bucket,
+        topic_arn=topic_arn
+    )
+
+
+
+
+def handle_sqs_event(
+    event: dict,
+    *,
+    s3_client,
+    table,
+    sns_client,
+    original_bucket: str,
+    processed_bucket: str,
+    topic_arn: str
+) -> dict:
+
+    failures = []
 
     for message in event["Records"]:
 
-        s3_objects = extract_s3_objects(
-            message["body"]
-        )
+        message_id = message["messageId"]
 
-        objects.extend(s3_objects)
+        try:
+
+            objects = extract_s3_objects(
+                message["body"]
+            )
+
+            for s3_object in objects:
+
+                if s3_object["bucket"] != original_bucket:
+                    raise ValueError(
+                        "Unexpected source bucket"
+                    )
+
+                result = process_event_object(
+                    s3_client,
+                    table,
+                    sns_client,
+                    s3_object,
+                    processed_bucket,
+                    topic_arn
+                )
+
+                logger.info(
+                    "Image processed: %s",
+                    result["image_id"]
+                )
+
+        except Exception as error:
+
+            logger.error(
+                "Message failed: %s | Error type: %s",
+                message_id,
+                type(error).__name__
+            )
+
+            failures.append({
+                "itemIdentifier": message_id
+            })
 
     return {
-        "status": "preview",
-        "objects_received": len(objects),
-        "objects": objects
+        "batchItemFailures": failures
     }

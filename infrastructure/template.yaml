@@ -3,6 +3,17 @@ AWSTemplateFormatVersion: '2010-09-09'
 
 Description: CloudImage Serverless Image Processing Infrastructure
 
+Parameters:
+
+  DeploymentBucketName:
+    Type: String
+    Description: S3 bucket containing the Lambda deployment package
+
+  DeploymentPackageKey:
+    Type: String
+    Description: S3 object key of the Lambda deployment package
+
+
 Resources:
 
   OriginalImagesBucket:
@@ -241,6 +252,52 @@ Resources:
           Value: ImageProcessing
 
 
+  ImageProcessorFunction:
+    Type: AWS::Lambda::Function
+
+    Properties:
+
+      Description: CloudImage serverless image processor
+
+      Runtime: python3.13
+
+      Architectures:
+        - x86_64
+
+      Handler: backend.functions.image_processor.lambda_handler
+
+      Role: !GetAtt ImageProcessorRole.Arn
+
+      MemorySize: 512
+
+      Timeout: 60
+
+      EphemeralStorage:
+        Size: 512
+
+      Code:
+        S3Bucket: !Ref DeploymentBucketName
+        S3Key: !Ref DeploymentPackageKey
+
+      Environment:
+        Variables:
+          ORIGINAL_BUCKET: !Ref OriginalImagesBucket
+          PROCESSED_BUCKET: !Ref ProcessedImagesBucket
+          METADATA_TABLE: !Ref ImageMetadataTable
+          NOTIFICATION_TOPIC_ARN: !Ref ImageProcessingTopic
+
+      LoggingConfig:
+        LogFormat: Text
+        LogGroup: !Ref ImageProcessorLogGroup
+
+      Tags:
+        - Key: Project
+          Value: CloudImage
+
+        - Key: Purpose
+          Value: ImageProcessing
+
+
 Outputs:
 
   OriginalBucketName:
@@ -286,3 +343,12 @@ Outputs:
   ProcessorLogGroupName:
     Description: Name of the image processor log group
     Value: !Ref ImageProcessorLogGroup
+
+
+  ProcessorFunctionName:
+    Description: Name of the image processor Lambda function
+    Value: !Ref ImageProcessorFunction
+
+  ProcessorFunctionArn:
+    Description: ARN of the image processor Lambda function
+    Value: !GetAtt ImageProcessorFunction.Arn
