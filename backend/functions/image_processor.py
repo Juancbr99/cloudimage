@@ -10,6 +10,9 @@ from backend.services.processing_service import (
     process_event_object
 )
 
+from backend.services.lock_service import (
+    ProcessingInProgressError
+)
 
 logger = logging.getLogger(__name__)
 logger.setLevel(logging.INFO)
@@ -117,10 +120,33 @@ def handle_sqs_event(
                     topic_arn
                 )
 
-                logger.info(
-                    "Image processed: %s",
-                    result["image_id"]
-                )
+                
+                if result.get("status") == "rejected":
+
+                    logger.warning(
+                        "Image rejected: %s",
+                        result["image_id"]
+                    )
+
+                else:
+
+                    logger.info(
+                        "Image processed: %s",
+                        result["image_id"]
+                    )
+
+
+        except ProcessingInProgressError:
+
+            logger.warning(
+                "Processing deferred: %s",
+                message_id
+            )
+
+            failures.append({
+                "itemIdentifier": message_id
+            })
+
 
         except Exception as error:
 

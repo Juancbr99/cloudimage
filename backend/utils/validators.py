@@ -1,4 +1,6 @@
 
+import warnings
+
 from pathlib import Path
 from PIL import Image
 
@@ -30,21 +32,42 @@ def validate_image(image_path: str) -> None:
                 "Image exceeds maximum file size"
             )
 
-        with Image.open(path) as image:
+        with warnings.catch_warnings():
 
-            if image.format not in ALLOWED_FORMATS:
-                raise ImageValidationError(
-                    "Unsupported image format"
-                )
+            warnings.simplefilter(
+                "error",
+                Image.DecompressionBombWarning
+            )
 
-            if image.width * image.height > MAX_PIXELS:
-                raise ImageValidationError(
-                    "Image resolution exceeds the limit"
-                )
+            with Image.open(path) as image:
 
-            image.load()
+                if image.format not in ALLOWED_FORMATS:
+                    raise ImageValidationError(
+                        "Unsupported image format"
+                    )
 
-    except (OSError, Image.DecompressionBombError) as error:
+                if image.width * image.height > MAX_PIXELS:
+                    raise ImageValidationError(
+                        "Image resolution exceeds the limit"
+                    )
+
+                if getattr(image, "n_frames", 1) > 1:
+                    raise ImageValidationError(
+                        "Animated images are not supported"
+                    )
+
+                image.load()
+
+    except (
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning
+    ) as error:
+
+        raise ImageValidationError(
+            "Potential decompression bomb detected"
+        ) from error
+
+    except OSError as error:
 
         raise ImageValidationError(
             "Invalid or corrupted image"

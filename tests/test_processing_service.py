@@ -8,6 +8,7 @@ from unittest.mock import Mock
 from backend.services import processing_service
 from backend.services.s3_service import generate_image_id
 
+from contextlib import nullcontext
 
 def create_s3_object():
 
@@ -33,6 +34,16 @@ def create_result():
             "thumbnail_reduction_percentage": 88.75
         }
     }
+
+
+@pytest.fixture(autouse=True)
+def mock_processing_lock(monkeypatch):
+
+    monkeypatch.setattr(
+        processing_service,
+        "processing_lock",
+        lambda table, image_id: nullcontext()
+    )
 
 
 def test_process_new_image(monkeypatch):

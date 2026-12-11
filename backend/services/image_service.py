@@ -1,8 +1,10 @@
 from PIL import Image, ImageOps
 from pathlib import Path
 from io import BytesIO
-from backend.utils.validators import validate_image
-
+from backend.utils.validators import (
+    validate_image,
+    ImageValidationError
+)
 def extract_metadata(image_path: str) -> dict:
 
     path = Path(image_path)
@@ -26,6 +28,7 @@ def extract_metadata(image_path: str) -> dict:
 
 
 
+
 def resize_image(
     image_path: str,
     output_directory: str,
@@ -35,6 +38,7 @@ def resize_image(
 ) -> Path:
 
     source = Path(image_path)
+
     output = Path(output_directory)
 
     output.mkdir(parents=True, exist_ok=True)
@@ -62,8 +66,11 @@ def resize_image(
     with Image.open(source) as image:
 
         original_format = image.format
-        original_size = image.size
-        original_orientation = image.getexif().get(274, 1)
+
+        if getattr(image, "n_frames", 1) > 1:
+            raise ImageValidationError(
+                "Animated images are not supported"
+            )
 
         resized = ImageOps.exif_transpose(image)
 
@@ -76,41 +83,37 @@ def resize_image(
 
         output_path = output / (
             f"{source.name}.{suffix}{extension}"
-)
+        )
 
-        options = compression_options[original_format].copy()
+        options = compression_options[
+            original_format
+        ].copy()
 
-        if image.info.get("icc_profile"):
-            options["icc_profile"] = image.info["icc_profile"]
+        if (
+            original_format == "PNG"
+            and "transparency" in resized.info
+        ):
+
+            options["transparency"] = (
+                resized.info["transparency"]
+            )
+
+        resized.info.clear()
 
         with BytesIO() as buffer:
 
             resized.save(
                 buffer,
                 format=original_format,
+                exif=b"",
                 **options
             )
 
-            optimized_data = buffer.getvalue()
-
-        can_keep_original = (
-            resized.size == original_size
-            and original_orientation == 1
-            and not getattr(image, "is_animated", False)
-        )
-
-        if (
-            can_keep_original
-            and len(optimized_data) >= source.stat().st_size
-        ):
-            output_path.write_bytes(source.read_bytes())
-
-        else:
-            output_path.write_bytes(optimized_data)
+            output_path.write_bytes(
+                buffer.getvalue()
+            )
 
     return output_path
-
-
 
 def generate_thumbnail(
     image_path: str,

@@ -16,6 +16,8 @@ from backend.utils.validators import (
     ImageValidationError
 )
 
+from PIL import PngImagePlugin
+
 
 def test_extract_metadata(tmp_path):
 
@@ -109,8 +111,6 @@ def test_resize_small_image(tmp_path):
     with Image.open(result) as image:
 
         assert image.size == (500, 500)
-
-    assert result.stat().st_size <= image_path.stat().st_size
 
     assert image_path.read_bytes() == original_bytes
 
@@ -264,4 +264,188 @@ def test_image_resolution_limit(tmp_path, monkeypatch):
 
         validate_image(str(image_path))
 
+
+@pytest.mark.parametrize(
+    "image_format, extension",
+    [
+        ("JPEG", "jpg"),
+        ("PNG", "png"),
+        ("WEBP", "webp")
+    ]
+)
+def test_remove_private_metadata(
+    tmp_path,
+    image_format,
+    extension
+):
+
+    image_path = tmp_path / f"private.{extension}"
+
+    output_directory = tmp_path / "output"
+
+    exif = Image.Exif()
+
+    exif[315] = "Private author"
+
+    exif[270] = "Private description"
+
+    options = {
+        "exif": exif
+    }
+
+    if image_format == "PNG":
+
+        png_metadata = PngImagePlugin.PngInfo()
+
+        png_metadata.add_text(
+            "Author",
+            "Private author"
+        )
+
+        options["pnginfo"] = png_metadata
+
+    Image.new("RGB", (800, 600)).save(
+        image_path,
+        format=image_format,
+        **options
+    )
+
+    with Image.open(image_path) as original:
+
+        assert original.getexif().get(315) == (
+            "Private author"
+        )
+
+    original_bytes = image_path.read_bytes()
+
+    result = process_image(
+        str(image_path),
+        str(output_directory)
+    )
+
+    for variant in ("optimized", "thumbnail"):
+
+        processed_path = (
+            output_directory
+            / result[variant]["filename"]
+        )
+
+        with Image.open(processed_path) as image:
+
+            assert len(image.getexif()) == 0
+
+            assert "Author" not in image.info
+
+            assert "icc_profile" not in image.info
+
+            assert "xmp" not in image.info
+
+    assert image_path.read_bytes() == original_bytes
+
+
+@pytest.mark.parametrize(
+    "image_format, extension",
+    [
+        ("PNG", "png"),
+        ("WEBP", "webp")
+    ]
+)
+def test_reject_animated_image(
+    tmp_path,
+    image_format,
+    extension
+):
+
+    image_path = tmp_path / f"animated.{extension}"
+
+    first_frame = Image.new(
+        "RGB",
+        (100, 100),
+        color="red"
+    )
+
+    second_frame = Image.new(
+        "RGB",
+        (100, 100),
+        color="blue"
+    )
+
+    first_frame.save(
+        image_path,
+        format=image_format,
+        save_all=True,
+        append_images=[second_frame],
+        duration=100,
+        loop=0
+    )
+
+    with pytest.raises(
+        ImageValidationError,
+        match="Animated images"
+    ):
+
+        validate_image(str(image_path))
+
+
+def test_preserve_png_palette_transparency(tmp_path):
+
+    image_path = tmp_path / "transparent.png"
+
+    output_directory = tmp_path / "output"
+
+    image = Image.new("P", (100, 100), color=0)
+
+    palette = [
+        255, 0, 0,
+        0, 0, 255
+    ] + [0] * 762
+
+    image.putpalette(palette)
+
+    image.putpixel((10, 10), 1)
+
+    image.save(
+        image_path,
+        transparency=0
+    )
+
+    result = resize_image(
+        str(image_path),
+        str(output_directory)
+    )
+
+    with Image.open(result) as processed:
+
+        rgba = processed.convert("RGBA")
+
+        assert rgba.getpixel((0, 0))[3] == 0
+
+        assert rgba.getpixel((10, 10))[3] == 255
+
+
+
+def test_decompression_bomb_warning(
+    tmp_path,
+    monkeypatch
+):
+
+    image_path = tmp_path / "large.png"
+
+    Image.new(
+        "RGB",
+        (100, 100)
+    ).save(image_path)
+
+    monkeypatch.setattr(
+        Image,
+        "MAX_IMAGE_PIXELS",
+        7500
+    )
+
+    with pytest.raises(
+        ImageValidationError,
+        match="decompression bomb"
+    ):
+
+        validate_image(str(image_path))
 

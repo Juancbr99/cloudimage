@@ -1,3 +1,4 @@
 -r requirements.txt
-pytest
-cfn-lint
+pytest==9.2.0
+cfn-lint==1.62.0
+moto[s3,dynamodb,sns,sqs]==5.2.7
